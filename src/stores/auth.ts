@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import axios from 'axios'
 import { authApi } from '@/api/auth'
 import { getApiErrorMessage } from '@/utils/apiError'
 import type { User } from '@/types'
@@ -45,9 +46,14 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const { data } = await authApi.me()
       user.value = data
-    } catch {
-      localStorage.removeItem('token')
-      user.value = null
+    } catch (e: unknown) {
+      // только при 401 считаем токен недействительным
+      if (axios.isAxiosError(e) && e.response?.status === 401) {
+        localStorage.removeItem('token')
+        user.value = null
+      } else {
+        throw e
+      }
     }
   }
 

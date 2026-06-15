@@ -50,7 +50,7 @@
       <section v-if="org" class="card">
         <div class="org-header">
           <div>
-            <h2 class="org-name">{{ org.name ?? 'Загружается…' }}</h2>
+            <h2 class="org-name">{{ org.name ?? (isSyncing ? 'Загружается…' : '—') }}</h2>
             <p class="org-url">{{ org.url }}</p>
           </div>
           <button
@@ -210,6 +210,7 @@ onUnmounted(() => {
 })
 
 async function handleSaveUrl() {
+
   try {
     await orgStore.saveUrl(urlInput.value.trim())
   } catch {
@@ -323,13 +324,6 @@ function changePage(page: number) {
   font-size: 14px;
   color: #ef4444;
   margin: 8px 0 0;
-}
-
-.error-msg--block {
-  background: #fef2f2;
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin: 0;
 }
 
 .hint {

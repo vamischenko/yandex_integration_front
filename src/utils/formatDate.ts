@@ -7,7 +7,7 @@ export function formatDate(iso: string): string {
 }
 
 export function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', {
+  return new Date(iso).toLocaleString('ru-RU', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
