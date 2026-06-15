@@ -1,6 +1,6 @@
 # Yandex Reviews — frontend
 
-Vue 3 SPA для просмотра отзывов организаций с Яндекс.Карт. Работает с [Laravel API](../yandex_integration).
+Vue 3 SPA для просмотра отзывов организаций с Яндекс.Карт. Работает с [Laravel API](https://github.com/vamischenko/yandex_integration).
 
 ## Быстрый старт
 
@@ -119,3 +119,104 @@ ProxyPassReverse /api http://127.0.0.1:8000/api
 1. Открывается `https://example.com/login`
 2. Обновление страницы на `/` не даёт 404 (работает `.htaccess`)
 3. Логин проходит, отзывы грузятся
+
+---
+
+## Деплой на Beget (shared-хостинг)
+
+На Beget **нет VPS-прокси** (`ProxyPass` недоступен). Схема: **два сайта** — фронт и API на поддомене.
+
+```
+https://mysite.ru          → Vue (статика из dist/)
+https://api.mysite.ru      → Laravel (папка public/)
+```
+
+### Фронт (этот репозиторий)
+
+**1. Собрать на своём компьютере** (Node на Beget для этого не нужен):
+
+```bash
+npm ci
+VITE_API_URL=https://api.mysite.ru/api npm run build
+```
+
+Подставьте свой поддомен. URL вшивается в JS при сборке — при смене домена пересоберите.
+
+**2. Загрузить на Beget**
+
+Панель → «Файловый менеджер» или FTP/SFTP → сайт `mysite.ru` → папка `public_html`.
+
+Загрузите **содержимое** `dist/` (`index.html`, `assets/`, `.htaccess`, `favicon.ico`).
+
+**3. HTTPS**
+
+Панель → «SSL» → Let's Encrypt для `mysite.ru`.
+
+### API ([репозиторий бэкенда](https://github.com/vamischenko/yandex_integration))
+
+**1. Поддомен**
+
+Панель → «Домены и поддомены» → создать `api.mysite.ru`.
+
+**2. Корень сайта**
+
+В настройках сайта `api.mysite.ru` укажите корень на папку `public` Laravel  
+(не корень проекта, а именно `.../public`).
+
+**3. База данных**
+
+Панель → «MySQL» → создать БД и пользователя. Данные — в `.env` бэкенда:
+
+```env
+APP_URL=https://api.mysite.ru
+APP_ENV=production
+APP_DEBUG=false
+
+DB_HOST=localhost
+DB_DATABASE=...
+DB_USERNAME=...
+DB_PASSWORD=...
+
+FRONTEND_URL=https://mysite.ru
+SANCTUM_STATEFUL_DOMAINS=mysite.ru
+
+QUEUE_CONNECTION=database
+```
+
+`FRONTEND_URL` нужен для CORS — без него браузер заблокирует запросы с фронта.
+
+**4. Деплой по SSH** (включите в панели Beget):
+
+```bash
+cd ~/api.mysite.ru   # путь к проекту на сервере
+composer install --no-dev --optimize-autoloader
+php artisan key:generate
+php artisan migrate --force
+php artisan db:seed --force
+```
+
+**5. Очередь** (парсинг отзывов идёт в фоне)
+
+На shared-хостинге нет постоянного `queue:work`. В панели Beget → «Cron»:
+
+```cron
+* * * * * cd /home/ВАШ_ЛОГИН/api.mysite.ru && php artisan queue:work --stop-when-empty --max-time=55 >> /dev/null 2>&1
+```
+
+Путь замените на реальный (виден в файловом менеджере).
+
+### Проверка на Beget
+
+| Шаг | Ожидание |
+| --- | --- |
+| `https://mysite.ru/login` | Страница логина |
+| F5 на главной | Не 404 |
+| `https://api.mysite.ru/api/login` (POST) | Не «connection refused» |
+| Логин в интерфейсе | Редирект на дашборд |
+
+### Частые проблемы
+
+- **CORS error** — проверьте `FRONTEND_URL` на бэкенде (с `https://`, без слэша в конце).
+- **404 на /login после F5** — нет `.htaccess` в `public_html` или отключён `mod_rewrite` (на Beget обычно включён).
+- **Отзывы не грузятся** — не работает cron/очередь на бэкенде.
+- **Собрали с `VITE_API_URL=/api`** — на Beget это не сработает, нужен полный URL поддомена API.
